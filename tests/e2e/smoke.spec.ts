@@ -125,7 +125,7 @@ test('PRESETS button opens dropdown with options', async ({ page }) => {
 // Kit buttons
 test('KIT buttons are accessible and selectable', async ({ page }) => {
   await page.goto('/');
-  const lofiBtn = page.getByTestId('kitlofi');
+  const lofiBtn = page.getByTestId('kit-lofi');
   await expect(lofiBtn).toBeVisible();
   await lofiBtn.click();
   await expect(lofiBtn).toHaveAttribute('aria-pressed', 'true');

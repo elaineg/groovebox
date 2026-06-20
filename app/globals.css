@@ -303,11 +303,43 @@ html, body {
   flex-direction: column;
 }
 
+/* Outer wrapper provides the right-edge fade scroll affordance */
+.grid-scroll-outer {
+  flex: 1 1 0%;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Fade hint on the right edge — visible on mobile where grid overflows */
+.grid-scroll-outer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  background: linear-gradient(to right, transparent, var(--paper));
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Hide the fade when the grid fits fully (desktop) */
+@media (min-width: 641px) {
+  .grid-scroll-outer::after {
+    display: none;
+  }
+}
+
 .grid-scroll-wrapper {
   flex: 1 1 0%;
   overflow-x: auto;
   overflow-y: auto;
   padding: 16px 24px;
+  /* Smooth momentum scrolling on iOS */
+  -webkit-overflow-scrolling: touch;
 }
 
 .step-grid {
@@ -342,6 +374,9 @@ html, body {
 .melody-note-label {
   color: var(--grey-600);
   font-size: 9px;
+  /* Override uppercase — flat names (Eb, Bb) must stay mixed-case to be legible */
+  text-transform: none;
+  letter-spacing: 0.06em;
 }
 
 /* Header row cells */
@@ -367,10 +402,13 @@ html, body {
   width: 100%;
   min-width: 32px;
   min-height: 32px;
-  border: 1px solid var(--grey-200);
+  /* 1px paper border creates hairline seam between adjacent filled cells */
+  border: 1px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--grey-200);
   margin: 1px;
   cursor: pointer;
-  transition: background-color 80ms ease, border-color 80ms ease;
+  /* Instant toggle: no background-color transition so ON state reads full ink immediately */
+  transition: box-shadow 80ms ease;
   position: relative;
   background: var(--paper);
   border-radius: 0; /* NO rounded corners */
@@ -383,44 +421,74 @@ html, body {
 .step-cell:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 0;
-  z-index: 1;
+  z-index: 2;
 }
 
-/* ON state: ink fill */
+/* ON state: full ink fill — immediate, no transition */
 .step-on {
   background: var(--ink);
   border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
 }
 
 /* OFF state: paper + hairline (default, explicit) */
+/* R3 polish: slightly stronger hairline seam (Sofia, Aisha) */
 .step-off {
   background: var(--paper);
-  border-color: var(--grey-200);
-}
-.step-off:hover {
-  background: var(--grey-50);
-  border-color: var(--grey-400);
-}
-.step-on:hover {
-  background: var(--grey-800);
-  border-color: var(--grey-800);
+  border-color: var(--paper);
+  box-shadow: 0 0 0 1px var(--grey-300);
 }
 
-/* Playhead highlight — 2px top rule on current step column */
-.step-playhead {
-  border-top: 3px solid var(--ink) !important;
+/* Hover: ring/outline affordance (distinct from fill) */
+.step-off:hover {
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--ink);
 }
-.step-off.step-playhead {
+.step-on:hover {
+  /* ON hover: slightly lighter but stays clearly ink territory */
+  background: var(--grey-700);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* ====================================================
+   COLUMN-ACTIVE PLAYHEAD — high-contrast column sweep
+   Active column: 3px ink outline frame on each cell
+   + state-by-inversion so it reads over BOTH on/off cells
+   ==================================================== */
+.col-active {
+  /* Bold 3px ink outline spanning the cell — visible even over ink fill */
+  box-shadow: inset 0 0 0 3px var(--ink), inset 0 3px 0 0 var(--ink) !important;
+  z-index: 1;
+}
+
+/* Active column + OFF cell: paper bg with solid ink inner ring */
+.step-off.col-active {
   background: var(--grey-100);
 }
-.step-on.step-playhead {
-  background: var(--ink);
+
+/* Active column + ON cell: invert — show paper bg with ink ring,
+   so the playhead is unmistakable even over solid-ink filled columns */
+.step-on.col-active {
+  background: var(--paper);
+  border-color: var(--ink);
+}
+
+/* Active column + occupied melody cell */
+.step-occupied.col-active {
+  background: var(--grey-100);
 }
 
 /* Beat-start divider (every 4th column, > 0) */
 .beat-start-cell {
-  border-left: 2px solid var(--ink) !important;
   margin-left: 3px;
+  /* Left border via box-shadow so it doesn't conflict with the col-active ring */
+  box-shadow: -3px 0 0 0 var(--ink), 0 0 0 1px var(--grey-300);
+}
+.step-on.beat-start-cell {
+  box-shadow: -3px 0 0 0 var(--ink), 0 0 0 1px var(--ink);
+}
+.col-active.beat-start-cell {
+  box-shadow: -3px 0 0 0 var(--ink), inset 0 0 0 3px var(--ink) !important;
 }
 
 /* Melody "occupied" step (another row has a note here) */
@@ -443,6 +511,21 @@ html, body {
   border-top: 1px solid var(--grey-200);
   margin-top: 4px;
   grid-column: 2 / span 16;
+}
+
+/* Beginner reassurance label in the melody separator row.
+   R4 fix: was 8.5px / var(--grey-600) — read as a faint caption (Aisha regression R3→R2).
+   Now: 11px ink, weight 700 — a confident product statement, not a footnote. */
+.melody-reassurance {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  line-height: 1.3;
+  text-align: center;
+  display: block;
+  white-space: nowrap;
 }
 
 /* ============================================================
@@ -534,6 +617,96 @@ html, body {
 }
 
 /* ============================================================
+   COPY LINK — share beat by URL
+   ============================================================ */
+.copy-link-wrapper {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.copy-link-btn {
+  /* Inherits .action-btn; stable text "COPY LINK" always shown */
+  white-space: nowrap;
+}
+
+/* Blocked state: invert to ink like other active states */
+.copy-link-btn--active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* COPIED state: full ink inversion — unmistakable paper-on-ink */
+.copy-link-btn--copied {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  /* Stable text stays "COPY LINK" — confirmation appears in the badge below */
+}
+
+/* Unmistakable "LINK COPIED" confirmation badge — separate DOM node below the button.
+   This node persists for the full 1800ms timer window, immune to autosave re-renders
+   because it is purely driven by copyStatus React state (not inside the button). */
+.copy-link-confirm {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  font-family: var(--ds-font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  /* Full ink inversion — maximum contrast, impossible to miss */
+  color: var(--paper);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  padding: 5px 10px;
+  white-space: nowrap;
+  z-index: 200;
+  /* No border-radius per SSENSE rule */
+}
+
+/* Hint that appears BELOW the button when copy is blocked */
+.copy-link-blocked-hint {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  font-family: var(--ds-font);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  padding: 4px 8px;
+  white-space: nowrap;
+  z-index: 200;
+}
+
+/* ============================================================
+   MOBILE SWIPE NUDGE — shows only at <=640px
+   ============================================================ */
+.mobile-swipe-nudge {
+  display: none; /* hidden on desktop */
+}
+
+@media (max-width: 640px) {
+  .mobile-swipe-nudge {
+    display: block;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--grey-500);
+    text-align: right;
+    padding: 4px 16px 0 16px;
+    flex-shrink: 0;
+  }
+}
+
+/* ============================================================
    PREFERS-REDUCED-MOTION — discrete playhead instead of
    smooth transitions
    ============================================================ */
@@ -543,6 +716,17 @@ html, body {
   }
   .play-btn, .action-btn, .kit-btn {
     transition: none !important;
+  }
+  /* Discrete active indicator — top border only, no inset ring */
+  .col-active {
+    box-shadow: none !important;
+    border-top: 3px solid var(--ink) !important;
+  }
+  .step-on.col-active {
+    background: var(--ink) !important;
+  }
+  .step-off.col-active {
+    background: var(--grey-100) !important;
   }
 }
 

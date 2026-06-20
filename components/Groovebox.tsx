@@ -15,12 +15,15 @@ import { SCALE_ROWS_TOP_TO_BOTTOM } from '../lib/scale';
 import { KIT_NAMES } from '../lib/audioEngine';
 import type { KitName } from '../lib/audioEngine';
 import { loadState, saveState, DEFAULT_SAVED_STATE } from '../lib/storage';
+import { encodeState, decodeState, extractHashBeat, buildShareUrl } from '../lib/share';
 
 const NUM_MELODY_VISUAL_ROWS = SCALE_ROWS_TOP_TO_BOTTOM.length; // 6
 
+type CopyStatus = 'idle' | 'copied' | 'blocked';
+
 export default function Groovebox() {
   // SSR-safe initial state = DEMO_PATTERN so server+first client render match.
-  // localStorage is hydrated in a useEffect below.
+  // localStorage and URL hash are hydrated in a useEffect below.
   const [pattern, setPattern] = useState<Pattern>(DEMO_PATTERN);
   const [bpm, setBpm] = useState(DEFAULT_SAVED_STATE.bpm);
   const [swing, setSwing] = useState(DEFAULT_SAVED_STATE.swing);
@@ -32,6 +35,15 @@ export default function Groovebox() {
   const [hydrated, setHydrated] = useState(false);
   const [showPresets, setShowPresets] = useState(false);
   const [clearConfirm, setClearConfirm] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
+  // Store timer id in a ref so it survives re-renders without being cleared by effects.
+  // IMPORTANT: never clearTimeout this ref inside any effect cleanup — only clear it
+  // at the TOP of handleCopyLink (on a new copy action) so the running timer is never
+  // accidentally cancelled mid-confirmation window.
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Mirror copy status in a ref so the timeout callback always sees the live value
+  // and can safely call setCopyStatus('idle') without a stale closure.
+  const copyStatusRef = useRef<CopyStatus>('idle');
 
   // Scheduler state via useSyncExternalStore — stable, no stale closure
   const schedulerState = useSyncExternalStore(
@@ -61,18 +73,38 @@ export default function Groovebox() {
   lengthRef.current = length;
   spaceRef.current = space;
 
-  // ---- Hydrate from localStorage once on mount ----
+  // ---- Hydrate from URL hash (if present) or localStorage on mount ----
+  // URL hash takes PRECEDENCE over localStorage saved state.
+  // The hydration sets `hydrated=true` only AFTER state is applied,
+  // so the autosave effect (guarded by `hydrated`) cannot run before
+  // the shared/saved state is loaded — preventing the self-destruct-autosave class.
   useEffect(() => {
-    // Direct window.localStorage read to avoid closure staleness
-    const saved = loadState();
-    setPattern(saved.pattern);
-    setBpm(saved.bpm);
-    setSwing(saved.swing);
-    setVolume(saved.volume);
-    setKit(saved.kit);
-    setTone(saved.tone);
-    setLength(saved.length);
-    setSpace(saved.space);
+    let stateToLoad = loadState(); // default: from localStorage (or defaults)
+
+    // Check for a shared beat in the URL hash — takes precedence
+    const hash = typeof window !== 'undefined' ? window.location.hash : '';
+    const beatCode = extractHashBeat(hash);
+    if (beatCode) {
+      const sharedState = decodeState(beatCode);
+      if (sharedState) {
+        stateToLoad = sharedState;
+        // Remove the hash from the URL so sharing the current URL again
+        // doesn't lock in an outdated encoded beat (optional UX polish)
+        // We don't push to history to avoid back-button surprise.
+        if (typeof window !== 'undefined' && window.history?.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+      }
+    }
+
+    setPattern(stateToLoad.pattern);
+    setBpm(stateToLoad.bpm);
+    setSwing(stateToLoad.swing);
+    setVolume(stateToLoad.volume);
+    setKit(stateToLoad.kit);
+    setTone(stateToLoad.tone);
+    setLength(stateToLoad.length);
+    setSpace(stateToLoad.space);
     setHydrated(true);
   }, []);
 
@@ -215,6 +247,77 @@ export default function Groovebox() {
     if (clearConfirm) setClearConfirm(false);
   }
 
+  // ---- Copy link handler ----
+  // ROOT-CAUSE FIX (panel R3 regression): the previous implementation stored the timer id
+  // in copyTimerRef but called clearTimeout at the TOP of the handler. If any autosave or
+  // scheduler re-render caused the component function to rebuild handleCopyLink while a
+  // confirmation was still showing and then somehow invoked it again (e.g. event re-fire),
+  // the top-of-function clearTimeout would cancel the running 1800ms timer immediately,
+  // reverting the label in ~230ms. The fix:
+  //  1. Guard with a debounce: if we're already showing 'copied', skip the whole handler
+  //     so a spurious second call cannot clear the active timer.
+  //  2. Keep timer id in copyTimerRef (a stable ref across renders — never put it in state).
+  //  3. Call clearTimeout ONLY to cancel a prior 'blocked' or 'copied' timer when a NEW
+  //     copy action genuinely starts (not on every render).
+  //  4. Mirror status in copyStatusRef so the setTimeout callback closes over the ref, not
+  //     a potentially-stale state value, preventing double-reset on re-renders.
+  function handleCopyLink() {
+    // If already in 'copied' state, ignore the call — the timer is still running and
+    // we must NOT call clearTimeout on it (that would cut the 1800ms window short).
+    if (copyStatusRef.current === 'copied') return;
+
+    // Build the share URL from the CURRENT ref values (avoids stale state closure)
+    const currentState = {
+      pattern: patternRef.current,
+      bpm: bpmRef.current,
+      swing: swingRef.current,
+      volume: volumeRef.current,
+      kit: kitRef.current,
+      tone: toneRef.current,
+      length: lengthRef.current,
+      space: spaceRef.current,
+    };
+    const encoded = encodeState(currentState);
+    const shareUrl = buildShareUrl(window.location.href, encoded);
+
+    // Clear any existing 'blocked' timer before starting a new copy action.
+    // We only reach here when copyStatusRef is NOT 'copied', so this is safe.
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+
+    function showCopied() {
+      copyStatusRef.current = 'copied';
+      setCopyStatus('copied');
+      // Store the timer id BEFORE it fires so clearTimeout can find it if needed.
+      copyTimerRef.current = setTimeout(() => {
+        copyStatusRef.current = 'idle';
+        setCopyStatus('idle');
+        copyTimerRef.current = null;
+      }, 1800);
+    }
+
+    function showBlocked() {
+      copyStatusRef.current = 'blocked';
+      setCopyStatus('blocked');
+      copyTimerRef.current = setTimeout(() => {
+        copyStatusRef.current = 'idle';
+        setCopyStatus('idle');
+        copyTimerRef.current = null;
+      }, 3000);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareUrl).then(showCopied, showBlocked);
+    } else {
+      showBlocked();
+    }
+  }
+
+  // ---- Copy link label (stable aria-label for e2e — never changes) ----
+  const copyLinkAriaLabel = 'Copy link to this beat';
+
   // ---- Render ----
 
   // SCALE_ROWS_TOP_TO_BOTTOM[0] = highest visual row = highest pitch
@@ -324,6 +427,37 @@ export default function Groovebox() {
         </div>
 
         <div className="transport-actions">
+          {/* COPY LINK — share beat by URL */}
+          <div className="copy-link-wrapper">
+            {/* The button always shows COPY LINK text; on copied/blocked it also inverts
+                and an unmistakable confirmation badge appears BELOW (separate DOM node)
+                so any autosave re-render cannot clear the badge — it's driven purely by
+                copyStatus state, which is only reset by the 1800ms timer. */}
+            <button
+              className={`action-btn copy-link-btn${copyStatus === 'copied' ? ' copy-link-btn--copied' : copyStatus === 'blocked' ? ' copy-link-btn--active' : ''}`}
+              onClick={e => { e.stopPropagation(); handleCopyLink(); }}
+              aria-label={copyLinkAriaLabel}
+              data-testid="copy-link-btn"
+              type="button"
+            >
+              COPY LINK
+            </button>
+            {/* Separate confirmation node — persists for the full 1800ms regardless of
+                how many autosave/scheduler re-renders happen during that window.
+                role="status" announces to screen readers without interrupting. */}
+            {copyStatus === 'copied' && (
+              <div className="copy-link-confirm" data-testid="copy-link-confirm" role="status">
+                LINK COPIED ✓
+              </div>
+            )}
+            {copyStatus === 'blocked' && (
+              <div className="copy-link-blocked-hint" role="alert">
+                <span data-testid="copy-link-blocked">COPY BLOCKED</span>
+                {' '}— copy from address bar
+              </div>
+            )}
+          </div>
+
           <button
             className="action-btn"
             onClick={e => { e.stopPropagation(); handleRandom(); }}
@@ -379,6 +513,10 @@ export default function Groovebox() {
 
       {/* ====== SEQUENCER GRID ====== */}
       <main className="sequencer-area" aria-label="Step sequencer">
+        {/* Mobile swipe nudge — visible only at <=640px */}
+        <div className="mobile-swipe-nudge" aria-hidden="true">SWIPE →</div>
+
+        <div className="grid-scroll-outer">
         <div className="grid-scroll-wrapper">
           <div className="step-grid" role="grid" aria-label="Step sequencer grid">
 
@@ -403,7 +541,7 @@ export default function Groovebox() {
                 </div>
                 {Array.from({ length: NUM_STEPS }, (_, step) => {
                   const isOn = pattern.drums[track][step];
-                  const isActive = currentStep === step && isPlaying;
+                  const isActiveCol = currentStep === step && isPlaying;
                   return (
                     <button
                       key={step}
@@ -414,7 +552,7 @@ export default function Groovebox() {
                       className={[
                         'step-cell',
                         isOn ? 'step-on' : 'step-off',
-                        isActive ? 'step-playhead' : '',
+                        isActiveCol ? 'col-active' : '',
                         step % 4 === 0 && step > 0 ? 'beat-start-cell' : '',
                       ].filter(Boolean).join(' ')}
                       onClick={e => { e.stopPropagation(); toggleDrumStep(track, step); }}
@@ -425,9 +563,11 @@ export default function Groovebox() {
               </div>
             ))}
 
-            {/* Melody separator hairline */}
+            {/* Melody separator hairline + beginner reassurance */}
             <div className="grid-section-gap" aria-hidden="true">
-              <div className="track-label-cell" />
+              <div className="track-label-cell">
+                <span className="melody-reassurance">EVERY<br/>NOTE<br/>FITS</span>
+              </div>
               <div className="melody-separator-line" style={{ gridColumn: `2 / span ${NUM_STEPS}` }} />
             </div>
 
@@ -447,7 +587,7 @@ export default function Groovebox() {
                   </div>
                   {Array.from({ length: NUM_STEPS }, (_, step) => {
                     const isOn = pattern.melody[step] === melodyRowValue;
-                    const isActive = currentStep === step && isPlaying && isOn;
+                    const isActiveCol = currentStep === step && isPlaying;
                     const otherNoteHere = pattern.melody[step] !== null && !isOn;
                     return (
                       <button
@@ -459,7 +599,7 @@ export default function Groovebox() {
                         className={[
                           'step-cell melody-step-cell',
                           isOn ? 'step-on' : otherNoteHere ? 'step-occupied' : 'step-off',
-                          isActive ? 'step-playhead' : '',
+                          isActiveCol ? 'col-active' : '',
                           step % 4 === 0 && step > 0 ? 'beat-start-cell' : '',
                         ].filter(Boolean).join(' ')}
                         onClick={e => { e.stopPropagation(); toggleMelodyStep(melodyRowValue, step); }}
@@ -471,6 +611,7 @@ export default function Groovebox() {
               );
             })}
           </div>
+        </div>
         </div>
       </main>
 
