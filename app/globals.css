@@ -1,0 +1,576 @@
+@import "./ds-ssense.css";
+@import "tailwindcss";
+
+/* ============================================================
+   GROOVEBOX — App-level styles
+   Monochrome ink/paper/grey, 1px hairlines, square corners.
+   No shadows, no decorative color.
+   ============================================================ */
+
+html, body {
+  height: 100%;
+  overflow: hidden; /* Single-screen app, no page scroll */
+}
+
+/* Prevent dark mode override from template */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: var(--paper);
+    --foreground: var(--ink);
+  }
+}
+
+/* ============================================================
+   GROOVEBOX ROOT
+   ============================================================ */
+.groovebox-root {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--ds-font);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ============================================================
+   TRANSPORT BAR
+   ============================================================ */
+.transport-bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 24px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-height: 56px;
+}
+
+.transport-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.wordmark {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.transport-hint {
+  font-size: 10px;
+  color: var(--grey-600);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.transport-controls {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.transport-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* PLAY/STOP button */
+.play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ds-font);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 8px 18px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 80ms ease, color 80ms ease;
+}
+.play-btn:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.play-btn.is-playing {
+  background: var(--paper);
+  color: var(--ink);
+}
+.play-btn.is-playing:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.play-btn-icon { font-size: 9px; line-height: 1; }
+.play-btn-label { line-height: 1; }
+
+/* Transport knob (label + control pair) */
+.transport-knob {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.transport-knob-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grey-600);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* BPM stepper */
+.bpm-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid var(--grey-200);
+}
+.stepper-btn {
+  width: 22px;
+  height: 26px;
+  border: none;
+  background: var(--grey-50);
+  color: var(--ink);
+  font-size: 14px;
+  font-family: var(--ds-font);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+}
+.stepper-btn:hover { background: var(--grey-100); }
+.bpm-display {
+  width: 48px;
+  height: 26px;
+  text-align: center;
+  font-family: var(--ds-font);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  border: none;
+  border-left: 1px solid var(--grey-200);
+  border-right: 1px solid var(--grey-200);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0 4px;
+  /* Remove spinner arrows */
+  -moz-appearance: textfield;
+}
+.bpm-display::-webkit-inner-spin-button,
+.bpm-display::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.bpm-display:focus { outline: 1px solid var(--ink); }
+
+/* Slider row */
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.slider-readout {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  min-width: 32px;
+  line-height: 1;
+}
+
+/* DS slider — thin hairline track, no native styling */
+.ds-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 80px;
+  height: 2px;
+  background: var(--grey-200);
+  border: none;
+  cursor: pointer;
+  outline: none;
+}
+.ds-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  border: none;
+  border-radius: 0; /* square thumb = SSENSE */
+  cursor: pointer;
+}
+.ds-slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+}
+.ds-slider:focus { outline: 1px solid var(--ink); }
+
+/* Action buttons */
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--ds-font);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  border: 1px solid var(--grey-200);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 80ms ease, background-color 80ms ease;
+}
+.action-btn:hover {
+  border-color: var(--ink);
+  background: var(--grey-50);
+}
+.action-btn.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.action-btn.is-destructive {
+  border-color: var(--red);
+}
+.clear-confirm-text {
+  color: var(--red);
+}
+
+/* Presets dropdown */
+.presets-wrapper {
+  position: relative;
+}
+.presets-dropdown {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  min-width: 120px;
+  z-index: 100;
+}
+.preset-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  font-family: var(--ds-font);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--grey-200);
+  cursor: pointer;
+}
+.preset-item:last-child { border-bottom: none; }
+.preset-item:hover { background: var(--grey-50); }
+
+/* ============================================================
+   SEQUENCER GRID
+   ============================================================ */
+.sequencer-area {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.grid-scroll-wrapper {
+  flex: 1 1 0%;
+  overflow-x: auto;
+  overflow-y: auto;
+  padding: 16px 24px;
+}
+
+.step-grid {
+  display: grid;
+  /* track label (80px) + 16 step cells (auto) */
+  grid-template-columns: 56px repeat(16, minmax(32px, 1fr));
+  grid-auto-rows: auto;
+  gap: 0;
+  min-width: 600px;
+}
+
+/* Grid row */
+.grid-row {
+  display: contents;
+}
+
+/* Track label cell (pinned left column) */
+.track-label-cell {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+  min-height: 32px;
+}
+.track-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grey-600);
+  white-space: nowrap;
+}
+.melody-note-label {
+  color: var(--grey-600);
+  font-size: 9px;
+}
+
+/* Header row cells */
+.step-header-cell {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--grey-400);
+  text-align: center;
+  padding-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+}
+.beat-start-header {
+  color: var(--grey-600);
+  font-weight: 600;
+}
+
+/* STEP CELLS */
+.step-cell {
+  width: 100%;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--grey-200);
+  margin: 1px;
+  cursor: pointer;
+  transition: background-color 80ms ease, border-color 80ms ease;
+  position: relative;
+  background: var(--paper);
+  border-radius: 0; /* NO rounded corners */
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step-cell:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+  z-index: 1;
+}
+
+/* ON state: ink fill */
+.step-on {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+/* OFF state: paper + hairline (default, explicit) */
+.step-off {
+  background: var(--paper);
+  border-color: var(--grey-200);
+}
+.step-off:hover {
+  background: var(--grey-50);
+  border-color: var(--grey-400);
+}
+.step-on:hover {
+  background: var(--grey-800);
+  border-color: var(--grey-800);
+}
+
+/* Playhead highlight — 2px top rule on current step column */
+.step-playhead {
+  border-top: 3px solid var(--ink) !important;
+}
+.step-off.step-playhead {
+  background: var(--grey-100);
+}
+.step-on.step-playhead {
+  background: var(--ink);
+}
+
+/* Beat-start divider (every 4th column, > 0) */
+.beat-start-cell {
+  border-left: 2px solid var(--ink) !important;
+  margin-left: 3px;
+}
+
+/* Melody "occupied" step (another row has a note here) */
+.step-occupied {
+  background: var(--grey-50);
+  border-color: var(--grey-200);
+}
+
+/* Melody cells slightly shorter for visual hierarchy */
+.melody-step-cell {
+  min-height: 26px;
+}
+
+/* Melody section separator */
+.grid-section-gap {
+  display: contents;
+}
+.melody-separator-line {
+  height: 8px;
+  border-top: 1px solid var(--grey-200);
+  margin-top: 4px;
+  grid-column: 2 / span 16;
+}
+
+/* ============================================================
+   SOUND CLUSTER
+   ============================================================ */
+.sound-cluster {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--grey-200);
+  flex-wrap: wrap;
+}
+
+.sound-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sound-section-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grey-600);
+}
+
+/* Kit buttons */
+.kit-buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.kit-btn {
+  font-family: var(--ds-font);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border: 1px solid var(--grey-200);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 80ms ease;
+}
+.kit-btn:hover {
+  border-color: var(--ink);
+}
+.kit-btn--active {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+/* Knobs section */
+.knobs-section {
+  flex-direction: column;
+  gap: 4px;
+}
+.knobs-row {
+  display: flex;
+  gap: 24px;
+  align-items: flex-end;
+}
+.knob-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 64px;
+}
+.knob-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grey-600);
+  white-space: nowrap;
+}
+.knob-readout {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  min-width: 28px;
+  text-align: center;
+}
+
+/* ============================================================
+   PREFERS-REDUCED-MOTION — discrete playhead instead of
+   smooth transitions
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .step-cell {
+    transition: none !important;
+  }
+  .play-btn, .action-btn, .kit-btn {
+    transition: none !important;
+  }
+}
+
+/* ============================================================
+   MOBILE — 375px
+   ============================================================ */
+@media (max-width: 640px) {
+  .transport-bar {
+    padding: 8px 16px;
+    gap: 12px;
+  }
+  .transport-controls {
+    gap: 12px;
+  }
+  .transport-identity {
+    width: 100%;
+  }
+  .ds-slider {
+    width: 60px;
+  }
+  .grid-scroll-wrapper {
+    padding: 12px 16px;
+  }
+  .sound-cluster {
+    padding: 10px 16px;
+    gap: 16px;
+  }
+  .knobs-row {
+    gap: 16px;
+  }
+}
